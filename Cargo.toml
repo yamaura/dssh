@@ -1,0 +1,25 @@
+[package]
+name = "dssh"
+readme = "README.md"
+version = "0.1.0"
+authors = ["Yuki Yamaura <ymruki@gmail.com>"]
+edition = "2024"
+license = "MIT"
+description = "A direct SSH client using iroh"
+homepage = "https://github.com/yamaura/dssh"
+repository = "https://github.com/yamaura/dssh"
+
+[dependencies]
+anyhow = "1.0.100"
+iroh = "0.95.1"
+iroh-tickets = "0.2.0"
+tokio = "1.48.0"
+tokio-stream = "0.1.16"
+tracing = "0.1.40"
+tracing-subscriber = { version = "0.3.22", features = ["env-filter"] }
+libc = "0.2.169"
+clap = { version = "4.5.54", features = ["derive"] }
+
+[profile.release]
+lto = true
+strip = true
