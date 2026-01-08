@@ -1,4 +1,13 @@
-use std::{fs::OpenOptions, io::Write, net::SocketAddr, os::unix::io::AsRawFd, sync::Arc};
+use std::{
+    fs::OpenOptions,
+    io::Write,
+    net::SocketAddr,
+    os::unix::io::AsRawFd,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use anyhow::Result;
 use iroh::{
@@ -65,7 +74,8 @@ fn daemonize_self() -> Result<()> {
 
 async fn run_server() -> Result<()> {
     let target: SocketAddr = "127.0.0.1:22".parse().expect("valid loopback");
-    let notify = Arc::new(Notify::new());
+    let first_seen = Arc::new(AtomicBool::new(false));
+    let done = Arc::new(Notify::new());
 
     let endpoint = Endpoint::builder()
         .alpns(vec![ALPN.to_vec()])
@@ -84,12 +94,13 @@ async fn run_server() -> Result<()> {
             ALPN.to_vec(),
             Arc::new(SshForwarder {
                 target,
-                notify: notify.clone(),
+                first_seen,
+                done: done.clone(),
             }),
         )
         .spawn();
 
-    notify.notified().await;
+    done.notified().await;
     let _ = router.shutdown().await;
     Ok(())
 }
@@ -97,11 +108,21 @@ async fn run_server() -> Result<()> {
 #[derive(Debug, Clone)]
 struct SshForwarder {
     target: SocketAddr,
-    notify: Arc<Notify>,
+    first_seen: Arc<AtomicBool>,
+    done: Arc<Notify>,
 }
 
 impl ProtocolHandler for SshForwarder {
     async fn accept(&self, connection: Connection) -> Result<(), AcceptError> {
+        if self.first_seen.swap(true, Ordering::SeqCst) {
+            connection.close(1u32.into(), b"first session already in use");
+            tracing::warn!("rejecting incoming connection: first session already in use");
+            return Ok(());
+        }
+        let _notify = NotifyOnDrop {
+            notify: self.done.clone(),
+        };
+
         let (mut send, mut recv) = connection.accept_bi().await?;
         let tcp = TcpStream::connect(self.target).await?;
         let (mut tcp_r, mut tcp_w) = io::split(tcp);
@@ -132,8 +153,18 @@ impl ProtocolHandler for SshForwarder {
         }
 
         let _ = send.finish();
-        self.notify.notify_one();
         Ok(())
+    }
+}
+
+/// Sends a notification when dropped, used to signal the first session ended.
+struct NotifyOnDrop {
+    notify: Arc<Notify>,
+}
+
+impl Drop for NotifyOnDrop {
+    fn drop(&mut self) {
+        self.notify.notify_one();
     }
 }
 
