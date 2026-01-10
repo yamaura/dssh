@@ -1,3 +1,6 @@
+#![cfg(unix)]
+
+use anyhow::Result;
 use std::{
     fs::OpenOptions,
     io::Write,
@@ -9,7 +12,6 @@ use std::{
     },
 };
 
-use anyhow::Result;
 use iroh::{
     Endpoint,
     endpoint::Connection,

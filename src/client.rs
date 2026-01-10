@@ -7,7 +7,6 @@ use iroh_tickets::endpoint::EndpointTicket;
 use tokio::{
     io::{self, AsyncReadExt, AsyncWriteExt},
     process::Command,
-    signal::unix::{SignalKind, signal},
     sync::mpsc,
 };
 
@@ -89,9 +88,22 @@ async fn fetch_ticket_via_ssh(ssh_args: &[String]) -> Result<String> {
 fn setup_sighup_handler() -> mpsc::UnboundedReceiver<()> {
     let (tx, rx) = mpsc::unbounded_channel();
     tokio::spawn(async move {
-        if let Ok(mut hup) = signal(SignalKind::hangup()) {
-            let _ = hup.recv().await;
-            let _ = tx.send(());
+        #[cfg(unix)]
+        {
+            if let Ok(mut hup) =
+                tokio::signal::unix::signal(tokio::signal::unix::SignalKind::hangup())
+            {
+                let _ = hup.recv().await;
+                let _ = tx.send(());
+            }
+        }
+
+        #[cfg(not(unix))]
+        {
+            // Use Ctrl+C as the closest cross-platform equivalent of SIGHUP.
+            if tokio::signal::ctrl_c().await.is_ok() {
+                let _ = tx.send(());
+            }
         }
     });
     rx

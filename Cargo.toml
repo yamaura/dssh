@@ -9,6 +9,10 @@ description = "A direct SSH client using iroh"
 homepage = "https://github.com/yamaura/dssh"
 repository = "https://github.com/yamaura/dssh"
 
+[features]
+default = []
+server = []
+
 [dependencies]
 anyhow = "1.0.100"
 iroh = "0.95.1"
@@ -19,6 +23,19 @@ tracing = "0.1.40"
 tracing-subscriber = { version = "0.3.22", features = ["env-filter"] }
 libc = "0.2.169"
 clap = { version = "4.5.54", features = ["derive"] }
+
+[[bin]]
+name = "dssh"
+path = "src/bin/dssh.rs"
+
+[[bin]]
+name = "dssh-client"
+path = "src/bin/dssh-client.rs"
+
+[[bin]]
+name = "dssh-server"
+path = "src/bin/dssh-server.rs"
+required-features = ["server"]
 
 [profile.release]
 lto = true
